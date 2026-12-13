@@ -16,7 +16,7 @@ A free, offline dice roller for D&D and other tabletop RPGs. It runs in your bro
 
 ## Try it
 
-Open the live version: https://YOUR-USERNAME.github.io/dice-tray
+Open the live version: https://marshivou.github.io/Dice-tray,
 
 ## Install on your phone
 
