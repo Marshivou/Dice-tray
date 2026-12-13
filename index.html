@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#11161f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Dice tray</title>
+<meta name="claude:search" content="A tabletop dice roller for D&D and other roleplaying games. Tap d4, d6, d8, d10, d12, d20 or d100 to build a pool, add a modifier, roll with advantage or disadvantage, and see a history of rolls. Dark and light themes, works on a phone.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+html,body{margin:0}
+
+/* Layout: one centered column. Result on top so a roll is visible without scrolling, then dice tray, pool, presets, history. */
+:root {
+  --bg: #edf0f5;
+  --surface: #ffffff;
+  --surface-2: #e3e8f0;
+  --line: #cdd5e2;
+  --fg: #172033;
+  --muted: #55627a;
+  --accent: #0c7a6b;
+  --accent-fg: #ffffff;
+  --crit: #a86a00;
+  --crit-bg: #fbefd2;
+  --fail: #b3262e;
+  --fail-bg: #fbe1e2;
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161f;
+    --surface: #1a2130;
+    --surface-2: #232c3e;
+    --line: #2f3a50;
+    --fg: #e8edf6;
+    --muted: #96a3bb;
+    --accent: #45d1b8;
+    --accent-fg: #07211c;
+    --crit: #f2c15a;
+    --crit-bg: #3a2f14;
+    --fail: #ff8d93;
+    --fail-bg: #3b1d21;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161f;
+  --surface: #1a2130;
+  --surface-2: #232c3e;
+  --line: #2f3a50;
+  --fg: #e8edf6;
+  --muted: #96a3bb;
+  --accent: #45d1b8;
+  --accent-fg: #07211c;
+  --crit: #f2c15a;
+  --crit-bg: #3a2f14;
+  --fail: #ff8d93;
+  --fail-bg: #3b1d21;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-family: var(--font-display); font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-size: 0.8rem; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); font-weight: 700; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+header p { margin: 0; color: var(--muted); font-size: 0.85rem; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+
+/* Result */
+.result { text-align: center; padding-block: 20px; transition: background-color .2s, border-color .2s; }
+.result.crit { background: var(--crit-bg); border-color: var(--crit); }
+.result.fail { background: var(--fail-bg); border-color: var(--fail); }
+.formula { font-family: var(--font-mono); font-size: 0.95rem; color: var(--muted); min-height: 1.4em; overflow-wrap: anywhere; }
+.total {
+  font-family: var(--font-display); font-weight: 700; font-size: clamp(4.5rem, 24vw, 7rem);
+  line-height: 1; margin: 6px 0 4px; font-variant-numeric: tabular-nums; letter-spacing: -0.03em;
+}
+.result.crit .total { color: var(--crit); }
+.result.fail .total { color: var(--fail); }
+.total.placeholder { color: var(--line); }
+.banner { font-weight: 600; font-size: 0.9rem; min-height: 1.3em; }
+.result.crit .banner { color: var(--crit); }
+.result.fail .banner { color: var(--fail); }
+.rolls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; min-height: 34px; }
+.roll-chip {
+  font-family: var(--font-mono); font-size: 0.85rem; padding: 4px 9px; border-radius: 8px;
+  background: var(--surface-2); border: 1px solid var(--line); font-variant-numeric: tabular-nums;
+}
+.roll-chip small { color: var(--muted); font-family: var(--font-body); font-size: 0.7rem; margin-right: 5px; }
+.roll-chip.dropped { text-decoration: line-through; opacity: 0.5; }
+.roll-chip.max { border-color: var(--accent); }
+
+.roll-btn {
+  width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 12px;
+  background: var(--accent); color: var(--accent-fg);
+  font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: 0.01em;
+}
+.roll-btn:active { transform: translateY(1px); }
+.roll-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Dice tray */
+.dice { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
+.die {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 10px 4px 8px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px;
+}
+.die:hover { border-color: var(--accent); }
+.die svg { width: 40px; height: 40px; display: block; }
+.die svg .shape { fill: var(--surface); stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
+.die .lbl { font-family: var(--font-mono); font-size: 0.82rem; }
+.die .count {
+  position: absolute; top: -7px; right: -5px; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 11px; background: var(--accent); color: var(--accent-fg);
+  font-size: 0.75rem; font-weight: 600; display: grid; place-items: center; font-variant-numeric: tabular-nums;
+}
+.die .count[hidden] { display: none !important; }
+
+/* Pool */
+.pool-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 40px; }
+.pool-chip {
+  font-family: var(--font-mono); font-size: 0.9rem; padding: 7px 12px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.pool-chip::after { content: " ×"; color: var(--muted); }
+.pool-chip:hover { border-color: var(--fail); }
+.empty { color: var(--muted); font-size: 0.9rem; }
+.drop-flag { font-size: 0.8rem; color: var(--accent); font-weight: 600; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 14px 24px; margin-top: 14px; align-items: end; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field > span { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.stepper button { width: 42px; height: 40px; border: 0; background: transparent; font-size: 1.2rem; }
+.stepper button:hover { background: var(--line); }
+.stepper output { min-width: 52px; text-align: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: 10px 12px; font-size: 0.85rem; cursor: pointer; border-right: 1px solid var(--line); }
+.seg label:last-of-type { border-right: 0; }
+.seg input:checked + label { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.seg input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: -3px; }
+.seg input:disabled + label { opacity: 0.4; cursor: not-allowed; }
+.hint { font-size: 0.78rem; color: var(--muted); margin: 8px 0 0; }
+.clear { margin-left: auto; background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; font-size: 0.85rem; color: var(--muted); }
+.clear:hover { border-color: var(--fail); color: var(--fail); }
+
+/* Presets */
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.preset { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; font-size: 0.88rem; }
+.preset:hover { border-color: var(--accent); }
+.preset small { color: var(--muted); font-family: var(--font-mono); margin-left: 6px; }
+
+/* History */
+.hist-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.hist-head h2 { margin: 0; }
+.link { background: none; border: 0; color: var(--muted); font-size: 0.82rem; text-decoration: underline; padding: 4px; }
+.history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.history li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.history li:first-child { border-top: 0; }
+.h-label { font-family: var(--font-mono); font-size: 0.88rem; overflow-wrap: anywhere; }
+.h-detail { grid-column: 1; font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+.h-total { grid-row: 1 / span 2; grid-column: 2; font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.h-total.crit { color: var(--crit); }
+.h-total.fail { color: var(--fail); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .result { transition: background-color .25s, border-color .25s; }
+  .total.rolling { animation: wobble .4s ease-out; }
+  @keyframes wobble { 0% { transform: rotate(-4deg) scale(.92); } 60% { transform: rotate(2deg) scale(1.04); } 100% { transform: none; } }
+}
+</style>
+
+<body>
+<div class="wrap">
+  <header>
+    <h1>Dice tray</h1>
+    <p>Tap dice to build a roll, then roll.</p>
+  </header>
+
+  <section class="panel result" id="result" aria-live="polite">
+    <div class="formula" id="formula">1d20</div>
+    <div class="total placeholder" id="total">–</div>
+    <div class="banner" id="banner"></div>
+    <div class="rolls" id="rolls"></div>
+    <button class="roll-btn" id="rollBtn" type="button">Roll 1d20</button>
+  </section>
+
+  <section class="panel">
+    <h2>Dice</h2>
+    <div class="dice" id="dice"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Your roll</h2>
+    <div class="pool-row" id="pool"></div>
+    <div class="controls">
+      <div class="field">
+        <span id="modLabel">Modifier</span>
+        <div class="stepper" role="group" aria-labelledby="modLabel">
+          <button type="button" id="modDown" aria-label="Decrease modifier">−</button>
+          <output id="modOut" for="modDown modUp">+0</output>
+          <button type="button" id="modUp" aria-label="Increase modifier">+</button>
+        </div>
+      </div>
+      <div class="field">
+        <span id="modeLabel">d20 mode</span>
+        <div class="seg" role="radiogroup" aria-labelledby="modeLabel">
+          <input type="radio" name="mode" id="mode-normal" value="normal" checked>
+          <label for="mode-normal">Normal</label>
+          <input type="radio" name="mode" id="mode-adv" value="adv">
+          <label for="mode-adv">Advantage</label>
+          <input type="radio" name="mode" id="mode-dis" value="dis">
+          <label for="mode-dis">Disadvantage</label>
+        </div>
+      </div>
+      <button class="clear" type="button" id="clearBtn">Clear</button>
+    </div>
+    <p class="hint" id="modeHint">Advantage and disadvantage work when the roll is a single d20.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Quick rolls</h2>
+    <div class="presets" id="presets"></div>
+  </section>
+
+  <section class="panel">
+    <div class="hist-head">
+      <h2>History</h2>
+      <button class="link" type="button" id="clearHist">Clear history</button>
+    </div>
+    <ul class="history" id="history"></ul>
+    <p class="empty" id="histEmpty">Your rolls will show up here.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  var DICE = [4, 6, 8, 10, 12, 20, 100];
+  var SHAPES = {
+    4:   '<polygon class="shape" points="24,6 43,40 5,40"/>',
+    6:   '<rect class="shape" x="7" y="7" width="34" height="34" rx="6"/>',
+    8:   '<polygon class="shape" points="24,4 43,24 24,44 5,24"/>',
+    10:  '<polygon class="shape" points="24,4 42,18 36,42 12,42 6,18"/>',
+    12:  '<polygon class="shape" points="24,4 41,15 41,33 24,44 7,33 7,15"/>',
+    20:  '<polygon class="shape" points="24,3 43,14 43,34 24,45 5,34 5,14"/>',
+    100: '<circle class="shape" cx="24" cy="24" r="19"/>'
+  };
+  var PRESETS = [
+    { name: 'Attack roll', note: 'd20', pool: { 20: 1 }, mod: 0, mode: 'normal' },
+    { name: 'Advantage', note: '2d20 high', pool: { 20: 1 }, mod: 0, mode: 'adv' },
+    { name: 'Fireball', note: '8d6', pool: { 6: 8 }, mod: 0, mode: 'normal' },
+    { name: 'Greatsword', note: '2d6', pool: { 6: 2 }, mod: 0, mode: 'normal' },
+    { name: 'Ability score', note: '4d6 drop lowest', pool: { 6: 4 }, mod: 0, mode: 'normal', drop: true },
+    { name: 'Percentile', note: 'd100', pool: { 100: 1 }, mod: 0, mode: 'normal' }
+  ];
+
+  var state = { pool: { 20: 1 }, mod: 0, mode: 'normal', drop: false, history: [] };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function rand(n) {
+    var buf = new Uint32Array(1);
+    var max = Math.floor(4294967296 / n) * n;
+    do { crypto.getRandomValues(buf); } while (buf[0] >= max);
+    return (buf[0] % n) + 1;
+  }
+
+  function poolDice() { return DICE.filter(function (s) { return state.pool[s] > 0; }); }
+  function poolCount() { return poolDice().reduce(function (a, s) { return a + state.pool[s]; }, 0); }
+  function isSingleD20() { return poolCount() === 1 && state.pool[20] === 1; }
+  function modText(m) { return m === 0 ? '' : (m > 0 ? ' + ' + m : ' − ' + Math.abs(m)); }
+
+  function notation() {
+    var parts = poolDice().map(function (s) { return state.pool[s] + 'd' + s; });
+    if (!parts.length) return '';
+    var t = parts.join(' + ') + modText(state.mod);
+    if (state.drop) t += ' (drop lowest)';
+    if (isSingleD20() && state.mode === 'adv') t += ' adv';
+    if (isSingleD20() && state.mode === 'dis') t += ' dis';
+    return t;
+  }
+
+  function changePool() { state.drop = false; render(); }
+
+  function add(s) {
+    if (poolCount() >= 40) return;
+    state.pool[s] = (state.pool[s] || 0) + 1;
+    changePool();
+  }
+  function removeOne(s) {
+    state.pool[s] = Math.max(0, (state.pool[s] || 0) - 1);
+    changePool();
+  }
+
+  function doRoll() {
+    if (!poolCount()) return;
+    var groups = [];
+    var useMode = isSingleD20() && state.mode !== 'normal';
+    var sum = 0;
+
+    if (useMode) {
+      var a = rand(20), b = rand(20);
+      var keepFirst = state.mode === 'adv' ? a >= b : a <= b;
+      groups.push({ sides: 20, rolls: [
+        { v: a, drop: !keepFirst },
+        { v: b, drop: keepFirst }
+      ]});
+      sum = keepFirst ? a : b;
+    } else {
+      poolDice().forEach(function (s) {
+        var rolls = [];
+        for (var i = 0; i < state.pool[s]; i++) rolls.push({ v: rand(s), drop: false });
+        if (state.drop && rolls.length > 1) {
+          var lowest = 0;
+          rolls.forEach(function (r, i) { if (r.v < rolls[lowest].v) lowest = i; });
+          rolls[lowest].drop = true;
+        }
+        rolls.forEach(function (r) { if (!r.drop) sum += r.v; });
+        groups.push({ sides: s, rolls: rolls });
+      });
+    }
+
+    var total = sum + state.mod;
+    var kind = '';
+    if (poolCount() === 1 && state.pool[20] === 1) {
+      var kept = groups[0].rolls.filter(function (r) { return !r.drop; })[0].v;
+      if (kept === 20) kind = 'crit';
+      if (kept === 1) kind = 'fail';
+    }
+    var entry = { label: notation(), total: total, groups: groups, kind: kind, mod: state.mod };
+    state.history.unshift(entry);
+    if (state.history.length > 30) state.history.pop();
+    showResult(entry, true);
+    renderHistory();
+  }
+
+  function detailText(e) {
+    var bits = e.groups.map(function (g) {
+      return 'd' + g.sides + ' [' + g.rolls.map(function (r) { return r.drop ? '(' + r.v + ')' : r.v; }).join(', ') + ']';
+    });
+    var t = bits.join(' · ');
+    if (e.mod) t += (e.mod > 0 ? ' +' : ' −') + Math.abs(e.mod);
+    return t;
+  }
+
+  function showResult(e, animate) {
+    var res = $('result'), tot = $('total');
+    res.classList.toggle('crit', e.kind === 'crit');
+    res.classList.toggle('fail', e.kind === 'fail');
+    tot.classList.remove('placeholder');
+    tot.textContent = e.total;
+    $('formula').textContent = e.label;
+    $('banner').textContent = e.kind === 'crit' ? 'Natural 20' : e.kind === 'fail' ? 'Natural 1' : '';
+    var box = $('rolls');
+    box.textContent = '';
+    e.groups.forEach(function (g) {
+      var best = Math.max.apply(null, g.rolls.map(function (r) { return r.v; }));
+      g.rolls.forEach(function (r) {
+        var c = document.createElement('span');
+        c.className = 'roll-chip' + (r.drop ? ' dropped' : '') + (r.v === g.sides && !r.drop ? ' max' : '');
+        var s = document.createElement('small');
+        s.textContent = 'd' + g.sides;
+        c.appendChild(s);
+        c.appendChild(document.createTextNode(r.v));
+        box.appendChild(c);
+      });
+    });
+    if (e.mod) {
+      var m = document.createElement('span');
+      m.className = 'roll-chip';
+      m.textContent = (e.mod > 0 ? '+' : '−') + Math.abs(e.mod);
+      box.appendChild(m);
+    }
+    if (animate) {
+      tot.classList.remove('rolling');
+      void tot.offsetWidth;
+      tot.classList.add('rolling');
+    }
+  }
+
+  function renderDice() {
+    var box = $('dice');
+    box.textContent = '';
+    DICE.forEach(function (s) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'die';
+      b.setAttribute('aria-label', 'Add a d' + s);
+      b.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true">' + SHAPES[s] + '</svg><span class="lbl">d' + s + '</span><span class="count" hidden></span>';
+      b.addEventListener('click', function () { add(s); });
+      b.dataset.sides = s;
+      box.appendChild(b);
+    });
+  }
+
+  function renderPool() {
+    var box = $('pool');
+    box.textContent = '';
+    var dice = poolDice();
+    if (!dice.length) {
+      var p = document.createElement('span');
+      p.className = 'empty';
+      p.textContent = 'No dice yet. Tap a die above.';
+      box.appendChild(p);
+    }
+    dice.forEach(function (s) {
+      var c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'pool-chip';
+      c.textContent = state.pool[s] + 'd' + s;
+      c.setAttribute('aria-label', 'Remove one d' + s + ' (' + state.pool[s] + ' in the roll)');
+      c.addEventListener('click', function () { removeOne(s); });
+      box.appendChild(c);
+    });
+    if (state.drop) {
+      var f = document.createElement('span');
+      f.className = 'drop-flag';
+      f.textContent = 'Drops the lowest die';
+      box.appendChild(f);
+    }
+  }
+
+  function renderHistory() {
+    var ul = $('history');
+    ul.textContent = '';
+    $('histEmpty').hidden = state.history.length > 0;
+    $('clearHist').hidden = state.history.length === 0;
+    state.history.forEach(function (e) {
+      var li = document.createElement('li');
+      var l = document.createElement('div'); l.className = 'h-label'; l.textContent = e.label;
+      var d = document.createElement('div'); d.className = 'h-detail'; d.textContent = detailText(e);
+      var t = document.createElement('div'); t.className = 'h-total ' + e.kind; t.textContent = e.total;
+      li.appendChild(l); li.appendChild(t); li.appendChild(d);
+      ul.appendChild(li);
+    });
+  }
+
+  function render() {
+    var any = poolCount() > 0;
+    document.querySelectorAll('.die').forEach(function (b) {
+      var n = state.pool[b.dataset.sides] || 0;
+      var c = b.querySelector('.count');
+      c.hidden = n === 0;
+      c.textContent = n;
+    });
+    renderPool();
+    $('modOut').textContent = (state.mod >= 0 ? '+' : '−') + Math.abs(state.mod);
+    var single = isSingleD20();
+    ['normal', 'adv', 'dis'].forEach(function (m) {
+      var inp = $('mode-' + m);
+      inp.disabled = !single && m !== 'normal';
+      inp.checked = (single ? state.mode : 'normal') === m;
+    });
+    $('modeHint').hidden = single;
+    var n = notation();
+    $('rollBtn').disabled = !any;
+    $('rollBtn').textContent = any ? 'Roll ' + n : 'Add a die to roll';
+    if (!state.history.length) $('formula').textContent = n || '';
+  }
+
+  function applyPreset(p) {
+    state.pool = JSON.parse(JSON.stringify(p.pool));
+    state.mod = p.mod;
+    state.mode = p.mode;
+    state.drop = !!p.drop;
+    render();
+    doRoll();
+  }
+
+  function renderPresets() {
+    var box = $('presets');
+    PRESETS.forEach(function (p) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset';
+      b.textContent = p.name;
+      var s = document.createElement('small');
+      s.textContent = p.note;
+      b.appendChild(s);
+      b.addEventListener('click', function () { applyPreset(p); });
+      box.appendChild(b);
+    });
+  }
+
+  renderDice();
+  renderPresets();
+  $('rollBtn').addEventListener('click', doRoll);
+  $('modUp').addEventListener('click', function () { state.mod = Math.min(50, state.mod + 1); state.drop = state.drop; render(); });
+  $('modDown').addEventListener('click', function () { state.mod = Math.max(-50, state.mod - 1); render(); });
+  $('clearBtn').addEventListener('click', function () { state.pool = {}; state.mod = 0; state.mode = 'normal'; state.drop = false; render(); });
+  $('clearHist').addEventListener('click', function () { state.history = []; renderHistory(); });
+  document.querySelectorAll('input[name="mode"]').forEach(function (r) {
+    r.addEventListener('change', function () { state.mode = r.value; render(); });
+  });
+  render();
+  renderHistory();
+})();
+</script>
+<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});</script>
+</body></html>
